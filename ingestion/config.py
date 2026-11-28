@@ -41,7 +41,11 @@ def _int(env_var: str, default: int) -> int:
 # calendaring/config.py's calendar.events scope.
 READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
-SCOPES = [READ_SCOPE, SEND_SCOPE]
+# Lets the app save a reply as a Gmail *draft* (users.drafts.create) — never
+# sends it. A token minted before this scope existed triggers a one-time
+# re-consent via gmail_auth's scope check.
+COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
+SCOPES = [READ_SCOPE, SEND_SCOPE, COMPOSE_SCOPE]
 
 def _discover_credentials() -> Path:
     """Locate the OAuth client secrets file at the repo root.

@@ -205,18 +205,7 @@
     }
 
     if (email.replyDraft) {
-      const sec = section("Reply draft");
-      const box = el("div", "ea-draft");
-      box.appendChild(el("pre", "ea-draft-text", email.replyDraft));
-      const copy = el("button", "ea-button", "Copy draft");
-      copy.addEventListener("click", async () => {
-        await navigator.clipboard.writeText(email.replyDraft);
-        copy.textContent = "Copied ✓";
-        setTimeout(() => (copy.textContent = "Copy draft"), 1500);
-      });
-      box.appendChild(copy);
-      sec.appendChild(box);
-      body.appendChild(sec);
+      body.appendChild(renderDraft(email));
     } else if (email.isNoReply) {
       body.appendChild(el("div", "ea-empty", "No reply needed — automated sender."));
     } else {
@@ -226,6 +215,74 @@
       body.appendChild(el("div", "ea-empty", "Preparing your reply…"));
       prepareReplyNow(email.emailId);
     }
+  }
+
+  // --- reply draft: tone switcher, copy, and save-to-Gmail-drafts. Nothing
+  // here sends mail; "Save to Gmail drafts" only creates a draft. ----------
+  const DRAFT_TONES = ["professional", "concise", "direct", "warm"];
+
+  function renderDraft(email) {
+    const sec = section("Reply draft");
+    const box = el("div", "ea-draft");
+    const text = el("pre", "ea-draft-text", email.replyDraft);
+    const status = el("p", "ea-text ea-muted ea-draft-status");
+
+    const tone = el("select", "ea-select");
+    tone.title = "Rewrite the draft in a different tone";
+    for (const t of DRAFT_TONES) {
+      const opt = el("option", null, t[0].toUpperCase() + t.slice(1));
+      opt.value = t;
+      tone.appendChild(opt);
+    }
+    const regen = el("button", "ea-button", "Rewrite");
+    const copy = el("button", "ea-button", "Copy draft");
+    const save = el("button", "ea-button", "Save to Gmail drafts");
+
+    const busy = (on) => [tone, regen, copy, save].forEach((c) => (c.disabled = on));
+    const flash = (button, label, ms = 1500) => {
+      const original = button.textContent;
+      button.textContent = label;
+      setTimeout(() => (button.textContent = original), ms);
+    };
+
+    regen.addEventListener("click", async () => {
+      busy(true);
+      status.textContent = "Rewriting…";
+      const result = await EmailAgent.expandDraft(email.emailId, tone.value);
+      busy(false);
+      if (result?.ok && result.data?.draft) {
+        email.replyDraft = result.data.draft;
+        text.textContent = email.replyDraft;
+        save.textContent = "Save to Gmail drafts";
+        status.textContent = "";
+      } else {
+        status.textContent = result?.data?.detail || "Couldn't rewrite the draft.";
+      }
+    });
+
+    copy.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(email.replyDraft);
+      flash(copy, "Copied ✓");
+    });
+
+    save.addEventListener("click", async () => {
+      busy(true);
+      status.textContent = "Saving to Gmail…";
+      const result = await EmailAgent.saveGmailDraft(email.emailId, email.replyDraft);
+      busy(false);
+      if (result?.ok) {
+        save.textContent = "Saved to Drafts ✓";
+        status.textContent = "Open Gmail's Drafts folder to review and send.";
+      } else {
+        status.textContent = result?.data?.detail || "Couldn't save the draft to Gmail.";
+      }
+    });
+
+    const row = el("div", "ea-draft-actions");
+    [tone, regen, copy, save].forEach((c) => row.appendChild(c));
+    [text, row, status].forEach((c) => box.appendChild(c));
+    sec.appendChild(box);
+    return sec;
   }
 
   // --- sender-priors feedback loop: the ONLY UI for this feature now that
