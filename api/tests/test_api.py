@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import types
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -883,3 +884,40 @@ class TestTodos:
 
         assert client.post("/api/todos/{0}/complete".format(todo_id)).status_code == 200
         assert client.post("/api/todos/{0}/complete".format(todo_id)).status_code == 404
+
+
+class TestGmailDraft:
+    @staticmethod
+    def _patch_gmail(monkeypatch, calls):
+        from ingestion import drafts, gmail_auth, store
+
+        raw = types.SimpleNamespace(thread_id="t-read-eligible")
+        monkeypatch.setattr(store, "get", lambda email_id, db_path=None: raw)
+        monkeypatch.setattr(gmail_auth, "get_gmail_service", lambda **kw: "svc")
+
+        def fake_create(service, raw_email, body):
+            calls.append((service, raw_email, body))
+            return {"id": "d1"}
+
+        monkeypatch.setattr(drafts, "create_reply_draft", fake_create)
+        return raw
+
+    def test_saves_override_text(self, client, monkeypatch):
+        calls = []
+        self._patch_gmail(monkeypatch, calls)
+        r = client.post("/api/emails/read-eligible/gmail-draft", json={"draft": "Hello there"})
+        assert r.status_code == 200
+        assert r.json()["draftId"] == "d1"
+        assert calls[0][2] == "Hello there"
+
+    def test_no_reply_sender_refused(self, client, monkeypatch):
+        self._patch_gmail(monkeypatch, [])
+        assert client.post("/api/emails/no-reply/gmail-draft", json={"draft": "x"}).status_code == 409
+
+    def test_no_stored_draft_and_no_override_conflicts(self, client, monkeypatch):
+        self._patch_gmail(monkeypatch, [])
+        assert client.post("/api/emails/unread/gmail-draft", json={}).status_code == 409
+
+    def test_unknown_email_404(self, client, monkeypatch):
+        self._patch_gmail(monkeypatch, [])
+        assert client.post("/api/emails/nope/gmail-draft", json={"draft": "x"}).status_code == 404

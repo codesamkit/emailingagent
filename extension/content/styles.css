@@ -294,6 +294,18 @@
   margin: 0 0 4px;
 }
 
+.ea-draft-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ea-draft-actions .ea-button, .ea-draft-actions .ea-select { margin-top: 8px; }
+.ea-select {
+  padding: 4px 6px;
+  border: 1px solid var(--ea-border);
+  border-radius: 6px;
+  background: var(--ea-surface-2);
+  color: var(--ea-text);
+  font: 12px Roboto, Arial, sans-serif;
+}
+.ea-draft-status { margin-top: 6px; font-size: 12px; }
+
 .ea-empty { color: var(--ea-text-muted); font-style: italic; margin-top: 8px; }
 
 /* ---- proposed calendar event card ---- */

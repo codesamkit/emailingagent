@@ -3,8 +3,10 @@
 Read-only Gmail ingestion: fetch the N most recent messages, normalize them, and
 store them in the `raw_email` SQLite table for Tracks B and C.
 
-**Scope is `gmail.readonly` only.** This module cannot send, modify, label, or
-delete anything.
+**Ingestion only reads** (`gmail.readonly`); it cannot modify, label, or delete
+anything. The token also carries `gmail.send` and `gmail.compose`; the only write
+path is `drafts.py`, which saves a reply as a Gmail *draft* and never sends it.
+Tokens minted before `compose` was added re-consent once via `ingestion.cli auth`.
 
 ---
 

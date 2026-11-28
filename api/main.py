@@ -354,6 +354,59 @@ def expand_draft(
     return {"emailId": email_id, "draft": draft}
 
 
+@app.post("/api/emails/{email_id}/gmail-draft", dependencies=[Depends(require_token)])
+def save_gmail_draft(
+    email_id: str,
+    draft: Optional[str] = Body(None, embed=True),
+) -> Dict[str, Any]:
+    """Save the reply draft into Gmail's Drafts folder, threaded on the original.
+
+    Creates a draft only — nothing is sent; the user sends from Gmail. `draft`
+    overrides the stored text (e.g. a user-edited or tone-regenerated version).
+    Same eligibility rule as every other drafting endpoint: no-reply senders
+    never get one.
+    """
+    email = persist.get(email_id, DB_PATH)
+    if email is None:
+        raise HTTPException(status_code=404, detail="No processed email {0!r}".format(email_id))
+    if email.is_no_reply:
+        raise HTTPException(status_code=409, detail="No-reply senders never get a reply draft.")
+    body = (draft if draft is not None else email.reply_draft) or ""
+    if not body.strip():
+        raise HTTPException(status_code=409, detail="This email has no reply draft to save.")
+
+    from googleapiclient.errors import HttpError
+
+    from ingestion import store
+    from ingestion.drafts import create_reply_draft
+    from ingestion.gmail_auth import get_gmail_service
+
+    raw = store.get(email_id, DB_PATH)
+    if raw is None:
+        raise HTTPException(status_code=404, detail="No ingested email {0!r}".format(email_id))
+    try:
+        created = create_reply_draft(get_gmail_service(allow_interactive=False), raw, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except HttpError as exc:
+        status = getattr(getattr(exc, "resp", None), "status", None)
+        if status == 403:
+            raise HTTPException(
+                status_code=503,
+                detail="Gmail refused: the token lacks the compose scope. "
+                       "Run: python -m ingestion.cli auth",
+            )
+        raise HTTPException(status_code=502, detail="Gmail error: {0}".format(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Gmail auth unavailable: {0}".format(exc))
+
+    return {
+        "emailId": email_id,
+        "draftId": created.get("id"),
+        "threadId": raw.thread_id,
+    }
+
+
 @app.post("/api/emails/{email_id}/refresh", dependencies=[Depends(require_token)])
 def refresh_email(email_id: str) -> Dict[str, Any]:
     """Re-fetch one message from Gmail and process what it needs.

@@ -87,6 +87,12 @@ const EmailAgent = (() => {
       if (result?.ok) await refreshIndex();
       return result;
     },
+    // Regenerate the reply draft in another tone (server persists it), and
+    // save a draft into Gmail's Drafts folder (never sends).
+    expandDraft: (emailId, tone) =>
+      call(`/api/emails/${encodeURIComponent(emailId)}/expand`, "POST", { tone }),
+    saveGmailDraft: (emailId, draft) =>
+      call(`/api/emails/${encodeURIComponent(emailId)}/gmail-draft`, "POST", { draft }),
     // To-do list: extracted action items + "needs a reply" markers.
     getTodos: () => call("/api/todos"),
     completeTodo: (todoId) => call(`/api/todos/${encodeURIComponent(todoId)}/complete`, "POST"),
